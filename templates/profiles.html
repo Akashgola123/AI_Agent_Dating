@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}All Profiles{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-8">
+        <div>
+            <h1 class="text-4xl font-bold gradient-text">All Profiles</h1>
+            <p class="text-gray-400 mt-2">People in the dating pool</p>
+        </div>
+        <div class="mt-4 md:mt-0 flex gap-3">
+            <button onclick="analyzeAll()" class="btn-primary" id="analyze-all-btn">
+                🤖 Analyze All Profiles
+            </button>
+            <button onclick="showAddModal()" class="btn-secondary">
+                ➕ Add Person
+            </button>
+        </div>
+    </div>
+
+    <!-- Analysis Progress -->
+    <div id="analysis-progress" class="hidden mb-8">
+        <div class="card p-6">
+            <div class="flex items-center justify-between mb-3">
+                <span class="font-semibold" id="progress-label">Analyzing...</span>
+                <span class="text-gray-400" id="progress-count">0/0</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded-full h-3">
+                <div class="bg-gradient-to-r from-pink-500 to-purple-500 h-3 rounded-full transition-all duration-500" id="progress-bar" style="width: 0%"></div>
+            </div>
+            <div id="progress-log" class="mt-4 max-h-48 overflow-y-auto text-sm text-gray-400 font-mono"></div>
+        </div>
+    </div>
+
+    <!-- Profiles Grid -->
+    <div id="profiles-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <!-- Populated by JS -->
+    </div>
+
+    <div id="empty-state" class="hidden text-center py-20">
+        <span class="text-6xl mb-4 block">👥</span>
+        <h3 class="text-xl font-semibold text-gray-300 mb-2">No people yet</h3>
+        <p class="text-gray-500 mb-6">Add people or load the demo data to get started</p>
+        <div class="flex gap-3 justify-center">
+            <button onclick="showAddModal()" class="btn-primary">➕ Add Person</button>
+            <button onclick="seedDemo()" class="btn-secondary">🎭 Load Demo Data</button>
+        </div>
+    </div>
+</div>
+
+<!-- Add Person Modal -->
+<div id="add-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="card p-8 max-w-lg w-full">
+        <div class="flex items-center justify-between mb-6">
+            <h2 class="text-2xl font-bold">Add Person</h2>
+            <button onclick="hideAddModal()" class="text-gray-400 hover:text-white text-2xl">&times;</button>
+        </div>
+        <form id="modal-add-form" class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">Name</label>
+                <input type="text" id="modal-name" required class="input-field" placeholder="Full name">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">LinkedIn URL</label>
+                <input type="url" id="modal-linkedin" required class="input-field" placeholder="https://linkedin.com/in/...">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-300 mb-1">Instagram URL</label>
+                <input type="url" id="modal-instagram" required class="input-field" placeholder="https://instagram.com/...">
+            </div>
+            <button type="submit" class="btn-primary w-full py-3">➕ Add Person</button>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let persons = [];
+let progressInterval = null;
+
+async function loadProfiles() {
+    try {
+        const resp = await fetch('/api/persons');
+        persons = await resp.json();
+        renderProfiles();
+    } catch (e) {
+        console.error('Failed to load profiles:', e);
+    }
+}
+
+function renderProfiles() {
+    const grid = document.getElementById('profiles-grid');
+    const empty = document.getElementById('empty-state');
+
+    if (persons.length === 0) {
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+    }
+
+    empty.classList.add('hidden');
+    grid.innerHTML = persons.map(p => `
+        <div class="card card-hover p-6 cursor-pointer" onclick="window.location='/profile/${p.id}'">
+            <div class="flex items-start gap-4">
+                <div class="w-16 h-16 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-2xl font-bold flex-shrink-0">
+                    ${p.photo_url ? `<img src="${p.photo_url}" class="w-16 h-16 rounded-full object-cover" onerror="this.outerHTML='${getInitial(p.name)}'">` : getInitial(p.name)}
+                </div>
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-lg font-semibold truncate">${escapeHtml(p.name)}</h3>
+                    <div class="flex items-center gap-2 mt-1">
+                        ${p.analyzed
+                            ? '<span class="px-2 py-0.5 bg-green-500/20 text-green-400 text-xs rounded-full">✅ Analyzed</span>'
+                            : '<span class="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 text-xs rounded-full">⏳ Pending</span>'
+                        }
+                    </div>
+                    <div class="flex gap-2 mt-3">
+                        <a href="${p.linkedin_url}" target="_blank" onclick="event.stopPropagation()" class="text-blue-400 hover:text-blue-300 text-xs">LinkedIn ↗</a>
+                        <a href="${p.instagram_url}" target="_blank" onclick="event.stopPropagation()" class="text-pink-400 hover:text-pink-300 text-xs">Instagram ↗</a>
+                    </div>
+                </div>
+                <button onclick="event.stopPropagation(); deletePerson(${p.id}, '${escapeHtml(p.name)}')" class="text-gray-500 hover:text-red-400 text-sm" title="Delete">🗑️</button>
+            </div>
+        </div>
+    `).join('');
+}
+
+function getInitial(name) {
+    return name ? name.charAt(0).toUpperCase() : '?';
+}
+
+async function analyzeAll() {
+    const btn = document.getElementById('analyze-all-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Starting...';
+
+    try {
+        await fetch('/api/analyze/all', { method: 'POST' });
+        document.getElementById('analysis-progress').classList.remove('hidden');
+        startProgressPolling();
+    } catch (e) {
+        alert('Failed to start analysis: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = '🤖 Analyze All Profiles';
+    }
+}
+
+function startProgressPolling() {
+    progressInterval = setInterval(async () => {
+        try {
+            const resp = await fetch('/api/progress');
+            const progress = await resp.json();
+
+            document.getElementById('progress-label').textContent = progress.current_step;
+            document.getElementById('progress-count').textContent = `${progress.progress}/${progress.total}`;
+
+            const pct = progress.total > 0 ? (progress.progress / progress.total * 100) : 0;
+            document.getElementById('progress-bar').style.width = pct + '%';
+
+            const logEl = document.getElementById('progress-log');
+            logEl.innerHTML = progress.log.map(l => `<div>${l}</div>`).join('');
+            logEl.scrollTop = logEl.scrollHeight;
+
+            if (progress.status === 'analysis_complete' || progress.status === 'complete' || progress.status === 'idle') {
+                clearInterval(progressInterval);
+                const btn = document.getElementById('analyze-all-btn');
+                btn.disabled = false;
+                btn.textContent = '🤖 Analyze All Profiles';
+                loadProfiles();
+            }
+        } catch (e) {
+            console.error('Progress poll failed:', e);
+        }
+    }, 2000);
+}
+
+async function deletePerson(id, name) {
+    if (!confirm(`Delete ${name}?`)) return;
+    try {
+        await fetch(`/api/persons/${id}`, { method: 'DELETE' });
+        loadProfiles();
+    } catch (e) {
+        alert('Failed to delete: ' + e.message);
+    }
+}
+
+async function seedDemo() {
+    try {
+        const resp = await fetch('/api/seed-demo', { method: 'POST' });
+        const result = await resp.json();
+        alert(result.message);
+        loadProfiles();
+    } catch (e) {
+        alert('Failed to seed demo data: ' + e.message);
+    }
+}
+
+function showAddModal() { document.getElementById('add-modal').classList.remove('hidden'); }
+function hideAddModal() { document.getElementById('add-modal').classList.add('hidden'); }
+
+document.getElementById('modal-add-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = {
+        name: document.getElementById('modal-name').value,
+        linkedin_url: document.getElementById('modal-linkedin').value,
+        instagram_url: document.getElementById('modal-instagram').value,
+    };
+    try {
+        const resp = await fetch('/api/persons', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data),
+        });
+        if (resp.ok) {
+            hideAddModal();
+            e.target.reset();
+            loadProfiles();
+        } else {
+            const err = await resp.json();
+            alert(err.detail || 'Failed to add person');
+        }
+    } catch (err) {
+        alert('Error: ' + err.message);
+    }
+});
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+loadProfiles();
+</script>
+{% endblock %}

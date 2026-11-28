@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+data/dating.db-journal
+.venv/
+node_modules/
+AI_Agent_Dating/

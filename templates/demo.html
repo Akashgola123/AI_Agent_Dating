@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% block title %}Demo{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="text-center mb-10">
+        <h1 class="text-4xl font-bold gradient-text mb-4">🎭 Demo Mode</h1>
+        <p class="text-gray-400 text-lg max-w-2xl mx-auto">
+            Load 25 real people, analyze their profiles, run speed dates, and see rankings — all in one click.
+        </p>
+    </div>
+
+    <!-- Step 1: Seed Data -->
+    <div class="space-y-6">
+        <div class="card p-6">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center font-bold flex-shrink-0 text-lg" id="step1-icon">1</div>
+                <div class="flex-1">
+                    <h2 class="text-xl font-semibold">Load 25 People</h2>
+                    <p class="text-gray-400 mt-1">Load pre-researched profiles with LinkedIn and Instagram links</p>
+                    <button onclick="seedDemo()" class="btn-primary mt-4" id="seed-btn">🎭 Load Demo Data</button>
+                    <div id="seed-result" class="mt-3 hidden"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Analyze -->
+        <div class="card p-6">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold flex-shrink-0 text-lg" id="step2-icon">2</div>
+                <div class="flex-1">
+                    <h2 class="text-xl font-semibold">Analyze Profiles</h2>
+                    <p class="text-gray-400 mt-1">AI reads each person's LinkedIn + Instagram and builds a dating profile</p>
+                    <button onclick="analyzeAll()" class="btn-primary mt-4" id="analyze-btn" disabled>🤖 Analyze All</button>
+                    <div id="analyze-result" class="mt-3 hidden"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 3: Date -->
+        <div class="card p-6">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-pink-500/20 text-pink-400 flex items-center justify-center font-bold flex-shrink-0 text-lg" id="step3-icon">3</div>
+                <div class="flex-1">
+                    <h2 class="text-xl font-semibold">Speed Dating</h2>
+                    <p class="text-gray-400 mt-1">Agents go on dates with each other on behalf of their people</p>
+                    <button onclick="startDating()" class="btn-primary mt-4" id="date-btn" disabled>💕 Start Dating & Rankings</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 4: Run All -->
+        <div class="card p-6 border-2 border-purple-500/30">
+            <div class="flex items-start gap-4">
+                <div class="w-10 h-10 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center font-bold flex-shrink-0 text-lg">⚡</div>
+                <div class="flex-1">
+                    <h2 class="text-xl font-semibold gradient-text">Or: Run Everything</h2>
+                    <p class="text-gray-400 mt-1">Load data, analyze, date, and rank — all at once</p>
+                    <button onclick="runAll()" class="btn-primary mt-4" id="run-all-btn">🚀 Run Full Pipeline</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Progress -->
+    <div id="demo-progress" class="hidden mt-8">
+        <div class="card p-6">
+            <div class="flex items-center justify-between mb-3">
+                <span class="font-semibold text-lg" id="demo-progress-label">Starting...</span>
+                <span class="text-gray-400" id="demo-progress-count">0/0</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded-full h-4">
+                <div class="bg-gradient-to-r from-pink-500 via-purple-500 to-blue-500 h-4 rounded-full transition-all duration-500" id="demo-progress-bar" style="width: 0%"></div>
+            </div>
+            <div id="demo-progress-log" class="mt-4 max-h-80 overflow-y-auto text-sm text-gray-400 font-mono space-y-0.5 bg-gray-900/50 rounded-lg p-4"></div>
+        </div>
+    </div>
+
+    <!-- Quick Links -->
+    <div class="mt-8 grid grid-cols-2 md:grid-cols-4 gap-4">
+        <a href="/profiles" class="card card-hover p-4 text-center">
+            <div class="text-2xl mb-1">👥</div>
+            <div class="font-medium">Profiles</div>
+        </a>
+        <a href="/dating" class="card card-hover p-4 text-center">
+            <div class="text-2xl mb-1">💕</div>
+            <div class="font-medium">Dates</div>
+        </a>
+        <a href="/rankings" class="card card-hover p-4 text-center">
+            <div class="text-2xl mb-1">🏆</div>
+            <div class="font-medium">Rankings</div>
+        </a>
+        <a href="/" class="card card-hover p-4 text-center">
+            <div class="text-2xl mb-1">🏠</div>
+            <div class="font-medium">Home</div>
+        </a>
+    </div>
+
+    <!-- Reset -->
+    <div class="mt-8 text-center">
+        <button onclick="resetAll()" class="text-red-400 hover:text-red-300 text-sm underline">
+            🗑️ Reset All Data
+        </button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let pollInterval = null;
+
+async function seedDemo() {
+    const btn = document.getElementById('seed-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Loading...';
+
+    try {
+        const resp = await fetch('/api/seed-demo', { method: 'POST' });
+        const result = await resp.json();
+        const el = document.getElementById('seed-result');
+        el.className = 'mt-3 p-3 rounded-lg bg-green-500/20 text-green-300';
+        el.textContent = `✅ ${result.message}`;
+        el.classList.remove('hidden');
+        document.getElementById('step1-icon').textContent = '✅';
+        document.getElementById('analyze-btn').disabled = false;
+        document.getElementById('date-btn').disabled = false;
+        btn.textContent = '✅ Loaded';
+    } catch (e) {
+        const el = document.getElementById('seed-result');
+        el.className = 'mt-3 p-3 rounded-lg bg-red-500/20 text-red-300';
+        el.textContent = `❌ ${e.message}`;
+        el.classList.remove('hidden');
+        btn.disabled = false;
+        btn.textContent = '🎭 Load Demo Data';
+    }
+}
+
+async function analyzeAll() {
+    const btn = document.getElementById('analyze-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Analyzing...';
+    document.getElementById('demo-progress').classList.remove('hidden');
+
+    try {
+        await fetch('/api/analyze/all', { method: 'POST' });
+        startProgressPolling(() => {
+            document.getElementById('step2-icon').textContent = '✅';
+            btn.textContent = '✅ Analyzed';
+        });
+    } catch (e) {
+        alert('Failed: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = '🤖 Analyze All';
+    }
+}
+
+async function startDating() {
+    const btn = document.getElementById('date-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Dating...';
+    document.getElementById('demo-progress').classList.remove('hidden');
+
+    try {
+        await fetch('/api/dating/start', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({}),
+        });
+        startProgressPolling(() => {
+            document.getElementById('step3-icon').textContent = '✅';
+            btn.textContent = '✅ Done';
+        });
+    } catch (e) {
+        alert('Failed: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = '💕 Start Dating & Rankings';
+    }
+}
+
+async function runAll() {
+    const btn = document.getElementById('run-all-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Running...';
+
+    // First seed
+    try {
+        await fetch('/api/seed-demo', { method: 'POST' });
+        document.getElementById('step1-icon').textContent = '✅';
+    } catch(e) {}
+
+    document.getElementById('demo-progress').classList.remove('hidden');
+
+    try {
+        await fetch('/api/run-all', { method: 'POST' });
+        startProgressPolling(() => {
+            document.getElementById('step1-icon').textContent = '✅';
+            document.getElementById('step2-icon').textContent = '✅';
+            document.getElementById('step3-icon').textContent = '✅';
+            btn.textContent = '✅ Complete!';
+        });
+    } catch (e) {
+        alert('Failed: ' + e.message);
+        btn.disabled = false;
+        btn.textContent = '🚀 Run Full Pipeline';
+    }
+}
+
+function startProgressPolling(onComplete) {
+    if (pollInterval) clearInterval(pollInterval);
+    pollInterval = setInterval(async () => {
+        try {
+            const resp = await fetch('/api/progress');
+            const progress = await resp.json();
+
+            document.getElementById('demo-progress-label').textContent = progress.current_step || 'Processing...';
+            document.getElementById('demo-progress-count').textContent = `${progress.progress}/${progress.total}`;
+
+            const pct = progress.total > 0 ? (progress.progress / progress.total * 100) : 0;
+            document.getElementById('demo-progress-bar').style.width = pct + '%';
+
+            const logEl = document.getElementById('demo-progress-log');
+            logEl.innerHTML = (progress.log || []).map(l => `<div>${l}</div>`).join('');
+            logEl.scrollTop = logEl.scrollHeight;
+
+            if (progress.status === 'complete' || progress.status === 'idle' || progress.status === 'analysis_complete') {
+                clearInterval(pollInterval);
+                if (onComplete) onComplete();
+            }
+        } catch (e) {}
+    }, 2000);
+}
+
+async function resetAll() {
+    if (!confirm('Are you sure? This will delete all data.')) return;
+    try {
+        await fetch('/api/reset', { method: 'POST' });
+        location.reload();
+    } catch (e) {
+        alert('Failed: ' + e.message);
+    }
+}
+
+// Check current state on load
+(async () => {
+    try {
+        const resp = await fetch('/api/stats');
+        const stats = await resp.json();
+        if (stats.persons > 0) {
+            document.getElementById('step1-icon').textContent = '✅';
+            document.getElementById('analyze-btn').disabled = false;
+            document.getElementById('date-btn').disabled = false;
+            document.getElementById('seed-btn').textContent = '✅ Already loaded';
+        }
+        if (stats.analyzed_profiles > 0) {
+            document.getElementById('step2-icon').textContent = '✅';
+        }
+        if (stats.completed_dates > 0) {
+            document.getElementById('step3-icon').textContent = '✅';
+        }
+    } catch(e) {}
+})();
+</script>
+{% endblock %}

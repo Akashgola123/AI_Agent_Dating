@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Rankings{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="mb-8">
+        <h1 class="text-4xl font-bold gradient-text">🏆 Match Rankings</h1>
+        <p class="text-gray-400 mt-2">Who fits each person best, ranked by compatibility</p>
+    </div>
+
+    <!-- Person Selector -->
+    <div class="card p-4 mb-8">
+        <div class="flex flex-col md:flex-row items-center gap-4">
+            <label class="text-gray-300 font-medium whitespace-nowrap">View rankings for:</label>
+            <select id="person-selector" class="input-field flex-1" onchange="onPersonSelect()">
+                <option value="all">All People</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Rankings Container -->
+    <div id="rankings-container">
+        <div class="text-center py-20">
+            <div class="animate-spin text-4xl inline-block">💫</div>
+            <p class="text-gray-400 mt-4">Loading rankings...</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allRankings = {};
+
+async function loadRankings() {
+    try {
+        const resp = await fetch('/api/rankings');
+        allRankings = await resp.json();
+
+        // Populate person selector
+        const selector = document.getElementById('person-selector');
+        selector.innerHTML = '<option value="all">👥 All People</option>';
+        for (const [id, data] of Object.entries(allRankings)) {
+            selector.innerHTML += `<option value="${id}">${data.person.name}</option>`;
+        }
+
+        renderAllRankings();
+    } catch (e) {
+        document.getElementById('rankings-container').innerHTML = `
+            <div class="text-center py-20">
+                <span class="text-6xl">🏆</span>
+                <p class="text-gray-400 mt-4">Could not load rankings. Run the dating simulation first!</p>
+            </div>
+        `;
+    }
+}
+
+function onPersonSelect() {
+    const value = document.getElementById('person-selector').value;
+    if (value === 'all') {
+        renderAllRankings();
+    } else {
+        renderPersonRanking(value);
+    }
+}
+
+function renderAllRankings() {
+    const container = document.getElementById('rankings-container');
+    const entries = Object.entries(allRankings);
+
+    if (entries.length === 0) {
+        container.innerHTML = `
+            <div class="text-center py-20">
+                <span class="text-6xl mb-4 block">🏆</span>
+                <h3 class="text-xl font-semibold text-gray-300 mb-2">No rankings yet</h3>
+                <p class="text-gray-500 mb-6">Run the dating simulation to generate rankings</p>
+                <a href="/dating" class="btn-primary">💕 Go to Dating</a>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = `
+        <div class="space-y-6">
+            ${entries.map(([id, data]) => `
+                <div class="card p-6">
+                    <div class="flex items-center gap-4 mb-4 pb-4 border-b border-gray-800">
+                        <div class="w-14 h-14 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-xl font-bold flex-shrink-0">
+                            ${data.person.photo_url ? `<img src="${data.person.photo_url}" class="w-14 h-14 rounded-full object-cover" onerror="this.outerHTML='${data.person.name.charAt(0)}'">` : data.person.name.charAt(0)}
+                        </div>
+                        <div>
+                            <h2 class="text-xl font-bold">${data.person.name}</h2>
+                            <p class="text-sm text-gray-400">${data.person.headline || ''}</p>
+                        </div>
+                        <a href="/profile/${id}" class="ml-auto text-gray-400 hover:text-white text-sm">View Profile →</a>
+                    </div>
+
+                    <div class="space-y-2">
+                        ${data.matches.slice(0, 5).map((m, i) => `
+                            <div class="flex items-center gap-4 p-3 hover:bg-gray-800/50 rounded-lg transition-colors">
+                                <div class="w-8 h-8 flex items-center justify-center font-bold text-sm flex-shrink-0">
+                                    ${m.rank <= 3 ? ['🥇','🥈','🥉'][m.rank-1] : '<span class="text-gray-500">#' + m.rank + '</span>'}
+                                </div>
+                                <div class="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center font-bold text-sm flex-shrink-0">
+                                    ${m.person.name.charAt(0)}
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="font-medium">${m.person.name}</div>
+                                    <div class="text-xs text-gray-500 truncate">${m.reasoning || ''}</div>
+                                </div>
+                                <div class="flex-shrink-0 text-right">
+                                    <div class="text-lg font-bold ${getScoreColor(m.compatibility_score)}">${Math.round(m.compatibility_score)}%</div>
+                                </div>
+                                <div class="flex-shrink-0 w-24">
+                                    <div class="h-2 bg-gray-800 rounded-full overflow-hidden">
+                                        <div class="h-full rounded-full ${getScoreBarColor(m.compatibility_score)}" style="width: ${m.compatibility_score}%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        `).join('')}
+                        ${data.matches.length > 5 ? `
+                            <div class="text-center pt-2">
+                                <button onclick="document.getElementById('person-selector').value='${id}'; onPersonSelect();" class="text-purple-400 hover:text-purple-300 text-sm">
+                                    View all ${data.matches.length} matches →
+                                </button>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `).join('')}
+        </div>
+    `;
+}
+
+function renderPersonRanking(personId) {
+    const container = document.getElementById('rankings-container');
+    const data = allRankings[personId];
+
+    if (!data) {
+        container.innerHTML = '<p class="text-gray-500 text-center py-10">No rankings for this person.</p>';
+        return;
+    }
+
+    container.innerHTML = `
+        <div class="card p-8">
+            <div class="flex items-center gap-4 mb-6 pb-6 border-b border-gray-800">
+                <div class="w-20 h-20 rounded-full bg-gradient-to-br from-pink-500 to-purple-600 flex items-center justify-center text-3xl font-bold flex-shrink-0">
+                    ${data.person.name.charAt(0)}
+                </div>
+                <div>
+                    <h2 class="text-2xl font-bold">${data.person.name}</h2>
+                    <p class="text-gray-400">${data.person.headline || ''}</p>
+                    <p class="text-sm text-gray-500 mt-1">${data.matches.length} matches ranked</p>
+                </div>
+            </div>
+
+            <div class="space-y-3">
+                ${data.matches.map((m, i) => `
+                    <div class="flex items-center gap-4 p-4 bg-gray-800/30 hover:bg-gray-800/60 rounded-xl transition-all ${i < 3 ? 'border border-' + ['yellow','gray','orange'][i] + '-500/30' : ''}">
+                        <div class="w-10 h-10 flex items-center justify-center font-bold flex-shrink-0">
+                            ${m.rank <= 3 ? '<span class="text-2xl">' + ['🥇','🥈','🥉'][m.rank-1] + '</span>' : '<span class="text-gray-400 text-lg">#' + m.rank + '</span>'}
+                        </div>
+                        <div class="w-12 h-12 rounded-full bg-gradient-to-br from-purple-500 to-blue-600 flex items-center justify-center font-bold flex-shrink-0">
+                            ${m.person.name.charAt(0)}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="font-semibold text-lg">${m.person.name}</div>
+                            <div class="text-sm text-gray-400">${m.reasoning || ''}</div>
+                            <div class="flex gap-4 mt-2 text-xs text-gray-500">
+                                <span>Chemistry: ${Math.round(m.chemistry_score || 0)}%</span>
+                                <span>Interests: ${Math.round(m.interest_overlap || 0)}%</span>
+                                <span>Values: ${Math.round(m.values_alignment || 0)}%</span>
+                            </div>
+                        </div>
+                        <div class="flex-shrink-0 text-right">
+                            <div class="text-2xl font-bold ${getScoreColor(m.compatibility_score)}">${Math.round(m.compatibility_score)}%</div>
+                            <div class="text-xs text-gray-500">compatibility</div>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `;
+}
+
+function getScoreColor(score) {
+    if (score >= 70) return 'text-green-400';
+    if (score >= 50) return 'text-yellow-400';
+    if (score >= 30) return 'text-orange-400';
+    return 'text-gray-400';
+}
+
+function getScoreBarColor(score) {
+    if (score >= 70) return 'bg-green-500';
+    if (score >= 50) return 'bg-yellow-500';
+    if (score >= 30) return 'bg-orange-500';
+    return 'bg-gray-500';
+}
+
+loadRankings();
+</script>
+{% endblock %}
